@@ -450,7 +450,7 @@ html{scroll-behavior:smooth}
   <div class="topbar">
     <div class="idrow">
       <span class="mark"><span class="logo" id="markDot" role="img" aria-label="Grupo Ragga"></span><span>Conciliação Ragga<small id="markSub">Fechamento bancário semanal</small></span></span>
-      <span class="pill" id="dbStatus">Carregando…</span>
+      <span style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill" id="dbStatus">Carregando…</span><button type="button" class="btn" id="baixarHtml" title="Baixa um arquivo HTML com todo o histórico, que abre sem internet">⬇ Baixar HTML com histórico</button></span>
     </div>
     <div class="tabs" id="tabs"></div>
     <div class="periodos" id="periodos"><span class="plabel">Período</span></div>
@@ -1767,6 +1767,40 @@ html{scroll-behavior:smooth}
 
   (async function(){
     var db=null;
+    var bx=document.getElementById('baixarHtml');
+    if(bx) bx.addEventListener('click',function(){
+      if(!DOCS.length){ bx.textContent='Aguarde carregar'; setTimeout(function(){bx.textContent='⬇ Baixar HTML com histórico';},1500); return; }
+      var snap=JSON.stringify({docs:DOCS,status:STATUS,em:new Date().toISOString()}).replace(/</g,'\\u003c');
+      var html='<!doctype html>'+document.documentElement.outerHTML;
+      html=html.replace('<div class="wrap">','<script>window.__SNAPSHOT__='+snap+';<\/script><div class="wrap">');
+      var d=new Date(), nome='Conciliacao_Ragga_historico_'+d.getFullYear()+('0'+(d.getMonth()+1)).slice(-2)+('0'+d.getDate()).slice(-2)+'.html';
+      var volta=function(t){ bx.textContent=t; setTimeout(function(){bx.textContent='⬇ Baixar HTML com histórico';},2500); };
+      (async function(){
+        var dl=null;
+        try{ dl=window.claude&&window.claude.use? await window.claude.use('downloads') : null; }catch(e){ dl=null; }
+        if(dl){
+          try{ await dl.save({filename:nome,data:html}); volta('Baixado ✓'); }
+          catch(e){ volta('Download cancelado'); }
+          return;
+        }
+        try{
+          var blob=new Blob([html],{type:'text/html'}), url=URL.createObjectURL(blob), a=document.createElement('a');
+          a.href=url; a.download=nome; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function(){URL.revokeObjectURL(url);},4000);
+          volta('Baixado ✓');
+        }catch(e){ volta('Não foi possível baixar'); }
+      })();
+    });
+    if(window.__SNAPSHOT__&&window.__SNAPSHOT__.docs){
+      var sn=window.__SNAPSHOT__;
+      DOCS=sn.docs.filter(function(x){return x.conta&&x.periodoLabel;})
+        .sort(function(a,b){ return (b.ordem||0)-(a.ordem||0) || String(a.conta).localeCompare(String(b.conta)); });
+      STATUS=sn.status||{};
+      statusEl.className='pill';
+      statusEl.textContent='Cópia offline · '+DOCS.length+' fechamentos · gerada em '+dataBR(sn.em);
+      if(!DOCS.length){ bootEmpty(); return; }
+      periodo=periodos()[0].lbl; render(); return;
+    }
     try{ db=await window.claude.use("db"); }catch(e){ db=null; }
     if(!db){ statusEl.className='pill off'; statusEl.textContent='Dados indisponíveis nesta visualização'; return; }
     DB=db;
